@@ -54,6 +54,24 @@
     });
   });
 
+  // Contact form: opens the visitor's own email app. The address is put together here, not written out in the page.
+  var form = document.getElementById('contact-form');
+  if (form && form.getAttribute('data-u') && form.getAttribute('data-d')) {
+    var addr = form.getAttribute('data-u') + '@' + form.getAttribute('data-d');
+    form.hidden = false;
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var f = form.elements, body = f.message.value + '\n\n' + f.name.value + ' <' + f.from.value + '>';
+      window.location.href = 'mailto:' + addr + '?subject=' + encodeURIComponent(f.subject.value) + '&body=' + encodeURIComponent(body);
+    });
+    var cp = document.getElementById('copy-mail'), note = document.getElementById('form-note');
+    cp.addEventListener('click', function () {
+      function done(ok) { note.textContent = ok ? 'Address copied: ' + addr : 'Could not copy automatically. The address is ' + addr; }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(addr).then(function () { done(true); }, function () { done(false); });
+      else done(false);
+    });
+  }
+
   // Hero: standing-wave field, a nod to vibration research
   var cv = document.getElementById('wave');
   if (!cv || !cv.getContext) return;
@@ -81,10 +99,11 @@
   function loop(t) { draw(t); raf = requestAnimationFrame(loop); }
   size(); draw(0);
   window.addEventListener('resize', function () { size(); draw(t0); });
-  if (!reduce) {
-    raf = requestAnimationFrame(loop);
-    document.addEventListener('visibilitychange', function () {
-      if (document.hidden) cancelAnimationFrame(raf); else raf = requestAnimationFrame(loop);
-    });
-  }
+  var heroOn = false;
+  function startHero() { if (!heroOn && !reduce && !document.hidden) { heroOn = true; raf = requestAnimationFrame(loop); } }
+  function stopHero() { heroOn = false; cancelAnimationFrame(raf); }
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function (en) { if (en[0].isIntersecting) startHero(); else stopHero(); }).observe(cv);
+  } else startHero();
+  document.addEventListener('visibilitychange', function () { if (document.hidden) stopHero(); else startHero(); });
 })();

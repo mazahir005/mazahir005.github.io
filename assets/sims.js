@@ -1,6 +1,8 @@
-// Illustrative, physics-based 3D simulations. They are not results from the papers.
+// Illustrative 3D sketches of the phenomena in this research. They are not results from the papers,
+// and all colours are normalised (0 to 1) with no physical units.
 // three.js is hosted locally (assets/vendor) and loaded only when the section nears the viewport.
 // Plain scripts only, so the page also works when opened straight from disk (file://).
+// Nothing animates until the visitor presses Play.
 (function () {
 const section = document.getElementById('simulations');
 if (!section) return;
@@ -22,26 +24,41 @@ const io = new IntersectionObserver(function (entries) {
 io.observe(section);
 
 function init(THREE) {
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let playing = !reduce, rafId = null, last = 0, T = 0;
-  const views = [], playBtn = document.getElementById('sim-play');
+  let rafId = null, last = 0;
+  const views = [];
   const el = function (id) { return document.getElementById(id); };
   const mod = function (a, b) { return ((a % b) + b) % b; };
   const wrap = function (a) { return mod(a + Math.PI, 2 * Math.PI) - Math.PI; };
+  const anyPlaying = function () { return views.some(function (v) { return v.playing; }); };
 
-  // ---------- rainbow colour map: blue (low) to red (high), 256-entry lookup table ----------
-  const HUE = [[0, 252], [0.25, 180], [0.5, 120], [0.75, 60], [1, 0]], LUT = new Float32Array(256 * 3);
-  (function () {
-    const c = new THREE.Color();
+  // ---------- colour maps: rainbow or viridis, as a 256-entry table (linear values for vertices, sRGB bytes for the shader) ----------
+  const LUT = new Float32Array(256 * 3), PAL = new Uint8Array(256 * 4);
+  const HUE = [[0, 252], [0.25, 180], [0.5, 120], [0.75, 60], [1, 0]];
+  const VIRIDIS = ['#440154', '#482878', '#3E4A89', '#31688E', '#26828E', '#1F9E89', '#35B779', '#6DCD59', '#B4DE2C', '#FDE725'].map(function (h) { return [1, 3, 5].map(function (i) { return parseInt(h.slice(i, i + 2), 16) / 255; }); });
+  function rainbowRGB(v) {
+    let k = 0; while (k < 3 && v > HUE[k + 1][0]) k++;
+    const f = (v - HUE[k][0]) / (HUE[k + 1][0] - HUE[k][0]), h = (HUE[k][1] + (HUE[k + 1][1] - HUE[k][1]) * f) / 60;
+    return [0, 4, 2].map(function (o) { return Math.max(0, Math.min(1, Math.abs(mod(h + o, 6) - 3) - 1)); });
+  }
+  function viridisRGB(v) {
+    const x = v * (VIRIDIS.length - 1), i = Math.min(VIRIDIS.length - 2, Math.floor(x)), f = x - i;
+    return [0, 1, 2].map(function (c) { return VIRIDIS[i][c] + (VIRIDIS[i + 1][c] - VIRIDIS[i][c]) * f; });
+  }
+  const toLinear = function (c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+  const palTex = new THREE.DataTexture(PAL, 256, 1, THREE.RGBAFormat);
+  palTex.minFilter = palTex.magFilter = THREE.LinearFilter; palTex.generateMipmaps = false;
+  function setMap(name) {
     for (let i = 0; i < 256; i++) {
-      const v = i / 255; let k = 0; while (k < 3 && v > HUE[k + 1][0]) k++;
-      const f = (v - HUE[k][0]) / (HUE[k + 1][0] - HUE[k][0]), hue = HUE[k][1] + (HUE[k + 1][1] - HUE[k][1]) * f;
-      c.setHSL(hue / 360, 1, 0.5, THREE.SRGBColorSpace); LUT[3 * i] = c.r; LUT[3 * i + 1] = c.g; LUT[3 * i + 2] = c.b;
+      const s = name === 'viridis' ? viridisRGB(i / 255) : rainbowRGB(i / 255);
+      for (let c = 0; c < 3; c++) { LUT[3 * i + c] = toLinear(s[c]); PAL[4 * i + c] = Math.round(s[c] * 255); }
+      PAL[4 * i + 3] = 255;
     }
-  })();
+    palTex.needsUpdate = true; section.setAttribute('data-colormap', name);
+  }
+  setMap('rainbow');
   const lutIdx = function (v) { return 3 * Math.max(0, Math.min(255, Math.round(v * 255))); };
 
-  // ---------- shared view: renderer, camera, lights, drag-to-rotate (no automatic rotation) ----------
+  // ---------- shared view: renderer, camera, lights, drag-to-rotate, own play state ----------
   function makeView(id, camZ, fov) {
     const cv = el(id);
     let renderer;
@@ -53,9 +70,15 @@ function init(THREE) {
     scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa5b1, 1.7));
     const dl = new THREE.DirectionalLight(0xffffff, 1.3); dl.position.set(3, 4, 5); scene.add(dl);
     const pivot = new THREE.Group(); scene.add(pivot);
-    const v = { cv: cv, renderer: renderer, scene: scene, camera: camera, pivot: pivot, yaw: 0.6, pitch: 0.45, drag: false, visible: false, update: null };
+    const v = { cv: cv, renderer: renderer, scene: scene, camera: camera, pivot: pivot, yaw: 0.6, pitch: 0.45, drag: false, visible: false, playing: false, t: 0, update: null, button: document.querySelector('[data-play="' + id + '"]') };
     v.render = function () { pivot.rotation.set(v.pitch, v.yaw, 0, 'YXZ'); renderer.render(scene, camera); };
     v.size = function () { const w = cv.clientWidth || 300, h = cv.clientHeight || Math.round(w * 0.75); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+    v.setPlaying = function (on) {
+      v.playing = on;
+      if (v.button) { v.button.innerHTML = on ? '&#10074;&#10074; Pause' : '&#9654; Play'; v.button.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+      syncAll(); if (on) kick();
+    };
+    if (v.button) v.button.addEventListener('click', function () { v.setPlaying(!v.playing); });
     let px = 0, py = 0;
     cv.addEventListener('pointerdown', function (e) { v.drag = true; px = e.clientX; py = e.clientY; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; });
     cv.addEventListener('pointermove', function (e) {
@@ -68,12 +91,11 @@ function init(THREE) {
     cv.style.cursor = 'grab';
     v.size(); views.push(v); return v;
   }
-  function renderAll() { views.forEach(function (v) { if (v.visible) { if (v.update) v.update(T, 0); v.render(); } }); }
+  function renderAll() { views.forEach(function (v) { if (v.visible) { if (v.update) v.update(v.t, 0); v.render(); } }); }
 
-  // ---------- 1. Thick-walled cylinder, shell mode (n circumferential waves, one axial half-wave) ----------
+  // ---------- 1. Thick-walled cylinder, assumed shell mode (n waves around, one half-wave along the axis) ----------
   const ringV = makeView('sim-ring', 6.2);
   let ringN = 2, ringAmp = 0.6;
-  const ringRel = function (n) { return (n * (n * n - 1) / Math.sqrt(n * n + 1)) / (6 / Math.sqrt(5)); };
   const Ri = 0.62, Ro = 1.0, L = 1.9, NT = 96, NZ = 28, NR = 5;
   if (ringV) {
     const base = [], idx = [], info = [];
@@ -93,7 +115,7 @@ function init(THREE) {
     geo.setIndex(idx);
     ringV.pivot.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide })));
     ringV.pivot.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x14212f, wireframe: true, transparent: true, opacity: 0.1 })));
-    // colour = normalised displacement magnitude of the mode shape (time independent)
+    // colour = normalised displacement magnitude of the assumed mode shape (time independent)
     ringV.paint = function () {
       const n = ringN;
       for (let k = 0; k < info.length / 3; k++) {
@@ -105,7 +127,7 @@ function init(THREE) {
     };
     ringV.paint();
     ringV.update = function (t) {
-      const amp = ringAmp * 0.22 * Math.cos(2.4 * Math.sqrt(ringRel(ringN)) * t), n = ringN;
+      const amp = ringAmp * 0.22 * Math.cos(3.0 * t), n = ringN;
       for (let k = 0; k < info.length / 3; k++) {
         const r = info[3 * k], th = info[3 * k + 1], z = info[3 * k + 2], s = Math.cos(Math.PI * z / L);
         const ur = amp * s * Math.cos(n * th), ut = -(amp / n) * s * Math.sin(n * th), c = Math.cos(th), sn = Math.sin(th);
@@ -114,7 +136,7 @@ function init(THREE) {
       geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
     };
   }
-  const ringInfo = function () { el('ring-info').textContent = 'Mode n = ' + ringN + ' with one axial half-wave, natural frequency ' + ringRel(ringN).toFixed(2) + ' × that of n = 2. Animation speed not to scale.'; };
+  const ringInfo = function () { el('ring-info').textContent = 'Mode n = ' + ringN + ' with one half-wave along the axis. The shape is assumed analytically, not solved for this geometry, and the amplitude is exaggerated.'; };
   document.querySelectorAll('[data-ring]').forEach(function (b) {
     b.addEventListener('click', function () {
       ringN = +b.getAttribute('data-ring');
@@ -126,7 +148,7 @@ function init(THREE) {
   el('ring-amp').addEventListener('input', function (e) { ringAmp = +e.target.value; renderAll(); });
   ringInfo();
 
-  // ---------- 2. Watertight gyroid sheet lattice with a transient heat-conduction analysis ----------
+  // ---------- 2. Closed gyroid sheet lattice with a transient heat-conduction solution ----------
   const gyV = makeView('sim-gyro', 7.0, 30);
   let thick = 0.6;
   if (gyV) {
@@ -203,11 +225,12 @@ function init(THREE) {
       mesh = new THREE.Mesh(g, mat); holder.add(mesh);
       const list = []; for (let q = 0; q < NN; q++) if (solid[q]) list.push(q);
       solidList = Int32Array.from(list); heatReset();
-      el('gyro-info').textContent = 'Closed (watertight) solid, about ' + Math.round(100 * cnt / ((N + 1) * (N + 1) * (N + 1))) + '% of the block. Heat flows up from the hot base.';
+      el('gyro-info').textContent = 'Closed solid block, roughly ' + Math.round(100 * cnt / ((N + 1) * (N + 1) * (N + 1))) + '% solid. The base is held hot; every surface loses a little heat.';
     }
     function heatReset() {
       Ta.fill(0); Tb.fill(0);
       for (let n = 0; n < solidList.length; n++) { const q = solidList[n]; if (((q / S2) | 0) <= 1) Ta[q] = 1; }
+      if (!gyV.playing) for (let i = 0; i < 140; i++) gyStep();
     }
     const ALPHA = 0.16, HL = 0.02;
     function gyStep() {
@@ -224,21 +247,20 @@ function init(THREE) {
     }
     build();
     gyV.update = function (t, dt) {
-      if (dt > 0) for (let i = 0; i < 6; i++) gyStep();
+      if (dt > 0) for (let i = 0; i < 10; i++) gyStep();
       const c = colAttr.array;
       for (let n = 0; n < vNode.length; n++) { const i = lutIdx(Ta[vNode[n]]); c[3 * n] = LUT[i]; c[3 * n + 1] = LUT[i + 1]; c[3 * n + 2] = LUT[i + 2]; }
       colAttr.needsUpdate = true;
     };
-    if (!playing) { for (let i = 0; i < 700; i++) gyStep(); }
     let pending = false;
     el('gyro-thick').addEventListener('input', function (e) {
       thick = +e.target.value;
       if (pending) return; pending = true;
-      requestAnimationFrame(function () { pending = false; build(); if (!playing) for (let i = 0; i < 700; i++) gyStep(); renderAll(); });
+      requestAnimationFrame(function () { pending = false; build(); renderAll(); });
     });
   }
 
-  // ---------- 3. Heat conduction in a housing (finite differences), heat entering at the inner wall ----------
+  // ---------- 3. Heat conduction in a hollow housing (finite differences), heat entering at the inner wall ----------
   const htV = makeView('sim-heat', 4.2, 34);
   const G = 200, mask = new Uint8Array(G * G);   // 0 air, 1 housing, 2 heated inner wall (fixed temperature)
   let A = new Float32Array(G * G), B = new Float32Array(G * G), kind = 'plain', freeList = null;
@@ -293,38 +315,33 @@ function init(THREE) {
     }
     htV.pivot.add(inst);
   }
-  function heatPrerun() { for (let i = 0; i < 3000; i++) heatStep(); }
+  function heatRebuild() { build2D(); buildInstances(); if (!htV.playing) for (let i = 0; i < 160; i++) heatStep(); }
   if (htV) {
     htV.update = function (t, dt) {
       if (dt > 0) for (let i = 0; i < STEPS; i++) heatStep();
-      let nSolid = 0, sum = 0, rej = 0;
+      let nSolid = 0, sum = 0;
       for (let n = 0; n < cellIdx.length; n++) {
         const i = cellIdx[n], li = lutIdx(A[i]); colTmp.setRGB(LUT[li], LUT[li + 1], LUT[li + 2]); inst.setColorAt(n, colTmp);
-        if (mask[i] === 1) {
-          nSolid++; sum += A[i];
-          if (!mask[i - 1]) rej += A[i]; if (!mask[i + 1]) rej += A[i]; if (!mask[i - G]) rej += A[i]; if (!mask[i + G]) rej += A[i];
-        }
+        if (mask[i] === 1) { nSolid++; sum += A[i]; }
       }
       inst.instanceColor.needsUpdate = true;
-      el('heat-info').textContent = 'Mean housing temperature ' + (sum / nSolid).toFixed(2) + ', heat rejected ' + (H * rej).toFixed(1) + ' (arbitrary units). Heat enters at the inner wall.';
+      el('heat-info').textContent = 'Mean normalised temperature of the housing: ' + (sum / nSolid).toFixed(2) + '. The inner wall is held at 1; every free surface loses the same small amount of heat.';
     };
-    build2D(); buildInstances();
-    if (!playing) heatPrerun();
+    heatRebuild();
   }
   document.querySelectorAll('[data-heat]').forEach(function (b) {
     b.addEventListener('click', function () {
       kind = b.getAttribute('data-heat');
       document.querySelectorAll('[data-heat]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
       if (!htV) return;
-      build2D(); buildInstances(); if (!playing) heatPrerun();
-      renderAll();
+      heatRebuild(); renderAll();
     });
   });
 
-  // ---------- 4. 12/8 switched reluctance motor, colour = flux density (analytical permeance sketch) ----------
+  // ---------- 4. 12/8 switched reluctance motor, colour = qualitative flux density (pole, yoke and hub pattern) ----------
   const srV = makeView('sim-srm', 5.6, 34);
   let srAngle = 0.3, srSpeed = 0.08, rotorGroup = null;
-  const PH = [0xE4572E, 0x2E9E5B, 0xF2A900], NAMES = ['A', 'B', 'C'], ORDER = [0, 2, 1], phMat = [];
+  const PH = [0xE4572E, 0x2E9E5B, 0xF2A900], NAMES = ['A', 'B', 'C'], phMat = [];
   if (srV) {
     const DEP = 0.55, rs = 0.78, rp = 0.43, rr = 0.40, rh = 0.22, hw = 0.07;
     const steel = new THREE.MeshStandardMaterial({ color: 0x8c99a8, roughness: 0.35, metalness: 0.7 });
@@ -340,15 +357,10 @@ function init(THREE) {
       return pts;
     }
     // Flux density is evaluated per pixel in a shader, so it stays smooth on the large flat faces.
-    const uFlux = { value: new THREE.Vector3() };
+    const uFlux = { value: new THREE.Vector3() }, uPal = { value: palTex };
     const FLUX_FUNCS = `
-      varying vec2 vLocalXY; uniform vec3 uFlux; uniform float uRot;
-      vec3 rainbow(float v) {
-        v = clamp(v, 0.0, 1.0);
-        float h = v < 0.25 ? mix(252.0, 180.0, v / 0.25) : v < 0.5 ? mix(180.0, 120.0, (v - 0.25) / 0.25) : v < 0.75 ? mix(120.0, 60.0, (v - 0.5) / 0.25) : mix(60.0, 0.0, (v - 0.75) / 0.25);
-        vec3 rgb = clamp(abs(mod(h / 60.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
-        return pow(rgb, vec3(2.2));
-      }
+      varying vec2 vLocalXY; uniform vec3 uFlux; uniform float uRot; uniform sampler2D uPal;
+      vec3 pal(float v) { return pow(texture2D(uPal, vec2(clamp(v, 0.0, 1.0) * 0.996 + 0.002, 0.5)).rgb, vec3(2.2)); }
       float fluxAt(vec2 p, float rot) {
         float r = length(p), th = atan(p.y, p.x) + rot, best = 0.0;
         for (int k = 0; k < 3; k++) {
@@ -367,9 +379,9 @@ function init(THREE) {
     function fluxMaterial(rot) {
       const m = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.05 });
       m.onBeforeCompile = function (sh) {
-        sh.uniforms.uFlux = uFlux; sh.uniforms.uRot = rot;
+        sh.uniforms.uFlux = uFlux; sh.uniforms.uRot = rot; sh.uniforms.uPal = uPal;
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLocalXY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocalXY = position.xy;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FLUX_FUNCS).replace('#include <color_fragment>', 'diffuseColor.rgb = rainbow(fluxAt(vLocalXY, uRot));');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FLUX_FUNCS).replace('#include <color_fragment>', 'diffuseColor.rgb = pal(fluxAt(vLocalXY, uRot));');
       };
       return m;
     }
@@ -382,7 +394,7 @@ function init(THREE) {
     rotorGroup = new THREE.Group(); rotorGroup.add(new THREE.Mesh(roG, fluxMaterial(rotorRot)));
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, DEP * 2.2, 24), steel); shaft.rotation.x = Math.PI / 2; rotorGroup.add(shaft);
     srV.pivot.add(rotorGroup);
-    for (let p = 0; p < 3; p++) phMat.push(new THREE.MeshStandardMaterial({ color: PH[p], emissive: PH[p], emissiveIntensity: 0, roughness: 0.5 }));
+    for (let p = 0; p < 3; p++) phMat.push(new THREE.MeshStandardMaterial({ color: PH[p], emissive: PH[p], emissiveIntensity: 0, roughness: 0.5, transparent: true, opacity: 0.8 }));
     for (let i = 0; i < 12; i++) {
       const g = new THREE.Group(); g.rotation.z = i * Math.PI / 6;
       const coil = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.23, DEP + 0.2), phMat[i % 3]); coil.position.x = 0.61; g.add(coil);
@@ -402,32 +414,43 @@ function init(THREE) {
       }
       uFlux.value.set(flux[0], flux[1], flux[2]); rotorRot.value = srAngle;
       phMat.forEach(function (m, p) { m.emissiveIntensity = 0.9 * cur[p]; m.color.setHex(PH[p]).multiplyScalar(0.4 + 0.6 * cur[p]); });
-      el('srm-info').innerHTML = 'Strongest excitation: <b style="color:#' + PH[top].toString(16) + '">phase ' + NAMES[top] + '</b>. Colours fade smoothly as the phases hand over.';
+      el('srm-info').innerHTML = 'Strongest excitation: <b style="color:#' + PH[top].toString(16) + '">phase ' + NAMES[top] + '</b>. The flux colours come from a qualitative pole, yoke and hub pattern, not a magnetic simulation.';
     };
   }
   el('srm-speed').addEventListener('input', function (e) { srSpeed = +e.target.value; renderAll(); });
 
-  // ---------- shared loop (no automatic rotation: bodies turn only when dragged) ----------
+  // ---------- controls: play all, colour map ----------
+  const allBtn = el('sim-play');
+  function syncAll() { allBtn.textContent = anyPlaying() ? 'Pause all' : 'Play all'; allBtn.setAttribute('aria-pressed', anyPlaying() ? 'true' : 'false'); }
+  allBtn.addEventListener('click', function () { const on = !anyPlaying(); views.forEach(function (v) { v.setPlaying(on); }); });
+  syncAll();
+  document.querySelectorAll('button[data-cmap]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('button[data-cmap]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      setMap(b.getAttribute('data-cmap'));
+      if (ringV) ringV.paint();
+      renderAll();
+    });
+  });
+
+  // ---------- shared loop: only views whose Play button is on are animated; bodies turn only when dragged ----------
   function frame(ts) {
-    const dt = Math.min((ts - last) / 1000, 0.05); last = ts; T += dt;
+    const dt = Math.min((ts - last) / 1000, 0.05); last = ts;
     let any = false;
     views.forEach(function (v) {
-      if (!v.visible) return; any = true;
-      if (v.update) v.update(T, dt);
+      if (!v.visible || !v.playing) return; any = true;
+      v.t += dt; if (v.update) v.update(v.t, dt);
       v.render();
     });
-    rafId = (playing && any) ? requestAnimationFrame(frame) : null;
+    rafId = any ? requestAnimationFrame(frame) : null;
   }
-  function kick() { if (playing && !rafId) { last = performance.now(); rafId = requestAnimationFrame(frame); } }
-  function syncBtn() { playBtn.textContent = playing ? 'Pause' : 'Play'; playBtn.setAttribute('aria-pressed', playing ? 'false' : 'true'); }
-  playBtn.addEventListener('click', function () { playing = !playing; syncBtn(); if (playing) kick(); });
-  syncBtn();
+  function kick() { if (!rafId) { last = performance.now(); rafId = requestAnimationFrame(frame); } }
 
   const vio = new IntersectionObserver(function (entries) {
     entries.forEach(function (en) {
       const v = views.filter(function (x) { return x.cv === en.target; })[0];
       v.visible = en.isIntersecting;
-      if (v.visible) { if (v.update) v.update(T, 0); v.render(); kick(); }
+      if (v.visible) { if (v.update) v.update(v.t, 0); v.render(); if (v.playing) kick(); }
     });
   }, { threshold: 0.1 });
   views.forEach(function (v) { vio.observe(v.cv); });
