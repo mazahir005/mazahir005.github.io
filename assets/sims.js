@@ -238,38 +238,46 @@ function init(THREE) {
     });
   }
 
-  // ---------- 3. Heat conduction in a housing (finite differences), extruded along the motor axis ----------
+  // ---------- 3. Heat conduction in a housing (finite differences), heat entering at the inner wall ----------
   const htV = makeView('sim-heat', 4.2, 34);
-  const G = 120, mask = new Uint8Array(G * G);
-  let A = new Float32Array(G * G), B = new Float32Array(G * G), kind = 'plain';
-  const ALPHA2 = 0.2, H = 0.08;
+  const G = 200, mask = new Uint8Array(G * G);   // 0 air, 1 housing, 2 heated inner wall (fixed temperature)
+  let A = new Float32Array(G * G), B = new Float32Array(G * G), kind = 'plain', freeList = null;
+  const ALPHA2 = 0.24, H = 0.003, STEPS = 36;
   let inst = null, cellIdx = [];
   function build2D() {
-    const c = (G - 1) / 2;
+    const c = (G - 1) / 2, rIn = 0.133 * G, plainOut = 0.25 * G, finBase = 0.217 * G, tip = 0.383 * G, latBase = 0.2 * G;
     for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
       const r = Math.hypot(x - c, y - c), th = Math.atan2(y - c, x - c); let m = 0;
-      if (r < 16) m = 2;
-      else if (kind === 'plain') m = r < 30 ? 1 : 0;
-      else if (kind === 'finned') m = (r < 26 || (r < 46 && Math.cos(16 * th) > 0.55)) ? 1 : 0;
-      else {
-        const f = Math.sin(0.35 * x) * Math.cos(0.35 * y) + Math.sin(0.35 * y) * Math.cos(0.9) + Math.sin(0.9) * Math.cos(0.35 * x);
-        m = (r < 22 || (r < 46 && Math.abs(f) < 0.8)) ? 1 : 0;
+      if (r >= rIn) {
+        if (kind === 'plain') m = r < plainOut ? 1 : 0;
+        else if (kind === 'finned') m = (r < finBase || (r < tip && Math.cos(16 * th) > 0.55)) ? 1 : 0;
+        else {
+          const k = 0.35 * 120 / G, f = Math.sin(k * x) * Math.cos(k * y) + Math.sin(k * y) * Math.cos(0.9) + Math.sin(0.9) * Math.cos(k * x);
+          m = (r < latBase || (r < tip && Math.abs(f) < 0.9)) ? 1 : 0;
+        }
+        if (m && r < rIn + 2.5) m = 2;
       }
       mask[y * G + x] = m;
     }
+    // drop any solid cells that are not connected to the heated inner wall
+    const seen = new Uint8Array(G * G), stack = [];
+    for (let i = 0; i < G * G; i++) if (mask[i] === 2) { seen[i] = 1; stack.push(i); }
+    while (stack.length) {
+      const i = stack.pop(), nbs = [i - 1, i + 1, i - G, i + G];
+      for (let q = 0; q < 4; q++) { const nb = nbs[q]; if (mask[nb] && !seen[nb]) { seen[nb] = 1; stack.push(nb); } }
+    }
+    for (let i = 0; i < G * G; i++) if (mask[i] && !seen[i]) mask[i] = 0;
+    const list = [];
     A.fill(0); B.fill(0);
-    for (let i = 0; i < G * G; i++) if (mask[i] === 2) A[i] = 1;
+    for (let i = 0; i < G * G; i++) { if (mask[i] === 1) list.push(i); else if (mask[i] === 2) { A[i] = 1; B[i] = 1; } }
+    freeList = Int32Array.from(list);
   }
   function heatStep() {
-    for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
-      const i = y * G + x;
-      if (mask[i] === 2) { B[i] = 1; continue; }
-      if (mask[i] === 0) { B[i] = 0; continue; }
-      const v = A[i]; let s = 0, nb;
-      nb = x > 0 ? mask[i - 1] : 0; s += nb ? A[i - 1] - v : -H * v;
-      nb = x < G - 1 ? mask[i + 1] : 0; s += nb ? A[i + 1] - v : -H * v;
-      nb = y > 0 ? mask[i - G] : 0; s += nb ? A[i - G] - v : -H * v;
-      nb = y < G - 1 ? mask[i + G] : 0; s += nb ? A[i + G] - v : -H * v;
+    const lst = freeList;
+    for (let n = 0; n < lst.length; n++) {
+      const i = lst[n], v = A[i]; let s = 0;
+      s += mask[i - 1] ? A[i - 1] - v : -H * v; s += mask[i + 1] ? A[i + 1] - v : -H * v;
+      s += mask[i - G] ? A[i - G] - v : -H * v; s += mask[i + G] ? A[i + G] - v : -H * v;
       B[i] = v + ALPHA2 * s;
     }
     const t = A; A = B; B = t;
@@ -278,44 +286,44 @@ function init(THREE) {
   function buildInstances() {
     if (inst) { htV.pivot.remove(inst); inst.dispose(); }
     cellIdx = []; for (let i = 0; i < G * G; i++) if (mask[i]) cellIdx.push(i);
-    inst = new THREE.InstancedMesh(new THREE.BoxGeometry(CELL, CELL, DEPTH), new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.05 }), cellIdx.length);
+    inst = new THREE.InstancedMesh(new THREE.BoxGeometry(CELL * 1.02, CELL * 1.02, DEPTH), new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.05 }), cellIdx.length);
     for (let n = 0; n < cellIdx.length; n++) {
       const i = cellIdx[n], x = i % G, y = (i / G) | 0;
       matTmp.makeTranslation((x - (G - 1) / 2) * CELL, -(y - (G - 1) / 2) * CELL, 0); inst.setMatrixAt(n, matTmp); inst.setColorAt(n, colTmp.set(0xffffff));
     }
     htV.pivot.add(inst);
   }
+  function heatPrerun() { for (let i = 0; i < 3000; i++) heatStep(); }
   if (htV) {
     htV.update = function (t, dt) {
-      if (dt > 0) for (let i = 0; i < 10; i++) heatStep();
+      if (dt > 0) for (let i = 0; i < STEPS; i++) heatStep();
       let nSolid = 0, sum = 0, rej = 0;
       for (let n = 0; n < cellIdx.length; n++) {
         const i = cellIdx[n], li = lutIdx(A[i]); colTmp.setRGB(LUT[li], LUT[li + 1], LUT[li + 2]); inst.setColorAt(n, colTmp);
         if (mask[i] === 1) {
-          const x = i % G, y = (i / G) | 0; nSolid++; sum += A[i];
-          if (x === 0 || !mask[i - 1]) rej += A[i]; if (x === G - 1 || !mask[i + 1]) rej += A[i];
-          if (y === 0 || !mask[i - G]) rej += A[i]; if (y === G - 1 || !mask[i + G]) rej += A[i];
+          nSolid++; sum += A[i];
+          if (!mask[i - 1]) rej += A[i]; if (!mask[i + 1]) rej += A[i]; if (!mask[i - G]) rej += A[i]; if (!mask[i + G]) rej += A[i];
         }
       }
       inst.instanceColor.needsUpdate = true;
-      el('heat-info').textContent = 'Mean housing temperature ' + (sum / nSolid).toFixed(2) + ', heat rejected ' + (H * rej).toFixed(1) + ' (arbitrary units). Hot core = motor.';
+      el('heat-info').textContent = 'Mean housing temperature ' + (sum / nSolid).toFixed(2) + ', heat rejected ' + (H * rej).toFixed(1) + ' (arbitrary units). Heat enters at the inner wall.';
     };
     build2D(); buildInstances();
-    if (!playing) for (let i = 0; i < 900; i++) heatStep();
+    if (!playing) heatPrerun();
   }
   document.querySelectorAll('[data-heat]').forEach(function (b) {
     b.addEventListener('click', function () {
       kind = b.getAttribute('data-heat');
       document.querySelectorAll('[data-heat]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
       if (!htV) return;
-      build2D(); buildInstances(); if (!playing) for (let i = 0; i < 900; i++) heatStep();
+      build2D(); buildInstances(); if (!playing) heatPrerun();
       renderAll();
     });
   });
 
   // ---------- 4. 12/8 switched reluctance motor, colour = flux density (analytical permeance sketch) ----------
   const srV = makeView('sim-srm', 5.6, 34);
-  let srAngle = 0.3, srSpeed = 0.3, rotorGroup = null;
+  let srAngle = 0.3, srSpeed = 0.08, rotorGroup = null;
   const PH = [0xE4572E, 0x2E9E5B, 0xF2A900], NAMES = ['A', 'B', 'C'], ORDER = [0, 2, 1], phMat = [];
   if (srV) {
     const DEP = 0.55, rs = 0.78, rp = 0.43, rr = 0.40, rh = 0.22, hw = 0.07;
@@ -353,24 +361,36 @@ function init(THREE) {
       const coil = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.23, DEP + 0.2), phMat[i % 3]); coil.position.x = 0.61; g.add(coil);
       srV.pivot.add(g);
     }
-    function paintFlux(obj, offset, centers, Ba) {
+    // Smooth excitation of each phase versus rotor angle, so the colours fade in and out instead of switching.
+    const ss = function (x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+    const DEG = Math.PI / 180, ALIGN = [0, 30, 15].map(function (d) { return d * DEG; });   // rotor angle at which phase A, B, C aligns
+    const centersOf = [0, 1, 2].map(function (p) { const c = []; for (let i = p; i < 12; i += 3) c.push(i * Math.PI / 6); return c; });
+    function paintFlux(obj, offset, flux) {
       const col = obj.geo.attributes.color.array, ang = obj.ang;
       for (let v = 0; v < ang.length; v++) {
-        const a = ang[v] + offset; let sum = 0;
-        for (let c = 0; c < centers.length; c++) { const d = wrap(a - centers[c]) / 0.22; sum += Math.exp(-d * d); }
-        const li = lutIdx(Ba * Math.min(1, sum)); col[3 * v] = LUT[li]; col[3 * v + 1] = LUT[li + 1]; col[3 * v + 2] = LUT[li + 2];
+        const a = ang[v] + offset; let best = 0;
+        for (let p = 0; p < 3; p++) {
+          if (flux[p] < 0.003) continue;
+          let sum = 0; const ce = centersOf[p];
+          for (let c = 0; c < ce.length; c++) { const d = wrap(a - ce[c]) / 0.22; sum += Math.exp(-d * d); }
+          best = Math.max(best, flux[p] * Math.min(1, sum));
+        }
+        const li = lutIdx(best); col[3 * v] = LUT[li]; col[3 * v + 1] = LUT[li + 1]; col[3 * v + 2] = LUT[li + 2];
       }
       obj.geo.attributes.color.needsUpdate = true;
     }
     srV.update = function (t, dt) {
       srAngle += srSpeed * dt * 2 * Math.PI; rotorGroup.rotation.z = srAngle;
-      const deg = mod(srAngle * 180 / Math.PI, 45), active = ORDER[(Math.floor(deg / 15) + 1) % 3], centers = [];
-      for (let i = active; i < 12; i += 3) centers.push(i * Math.PI / 6);
-      let delta = Math.PI; for (let k = 0; k < 8; k++) delta = Math.min(delta, Math.abs(wrap(srAngle + k * Math.PI / 4 - centers[0])));
-      const Ba = 0.3 + 0.7 * Math.max(0.2, 1 - delta / 0.314);
-      paintFlux(stator, 0, centers, Ba); paintFlux(rotor, srAngle, centers, Ba);
-      phMat.forEach(function (m, p) { m.emissiveIntensity = p === active ? 0.9 : 0; m.color.setHex(PH[p]).multiplyScalar(p === active ? 1 : 0.4); });
-      el('srm-info').innerHTML = 'Energised: <b style="color:#' + PH[active].toString(16) + '">phase ' + NAMES[active] + '</b>. Flux density peaks as the rotor pole aligns.';
+      const cur = [], flux = []; let top = 0;
+      for (let p = 0; p < 3; p++) {
+        const d = (mod(srAngle - ALIGN[p] + Math.PI / 8, Math.PI / 4) - Math.PI / 8) / DEG;   // degrees from alignment, -22.5 to 22.5
+        const i = ss((d + 15) / 4) * (1 - ss((d + 3) / 6));                                  // current: rises before alignment, falls at it
+        cur.push(i); flux.push(i * (0.4 + 0.6 * ss((d + 15) / 15)));                        // permeance grows towards alignment
+        if (i > cur[top]) top = p;
+      }
+      paintFlux(stator, 0, flux); paintFlux(rotor, srAngle, flux);
+      phMat.forEach(function (m, p) { m.emissiveIntensity = 0.9 * cur[p]; m.color.setHex(PH[p]).multiplyScalar(0.4 + 0.6 * cur[p]); });
+      el('srm-info').innerHTML = 'Strongest excitation: <b style="color:#' + PH[top].toString(16) + '">phase ' + NAMES[top] + '</b>. Colours fade smoothly as the phases hand over.';
     };
   }
   el('srm-speed').addEventListener('input', function (e) { srSpeed = +e.target.value; renderAll(); });
