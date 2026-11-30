@@ -34,6 +34,7 @@
       <ul>
         <li><a href="#about">About</a></li>
         <li><a href="#research">Research</a></li>
+        <li><a href="#simulations">Simulations</a></li>
         <li><a href="#publications">Publications</a></li>
         <li><a href="#projects">Projects</a></li>
         <li><a href="#cv">CV</a></li>
@@ -112,6 +113,63 @@
           <p>Drive design and fault diagnosis for switched reluctance machines, with low-cost converters and reduced sensor counts.</p>
           <ul class="tags"><li>SR drives</li><li>Fault diagnosis</li><li>Power switches</li></ul>
         </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="simulations">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <h2>Simulations</h2>
+        <p>Interactive 3D models of the phenomena I work on, drawn live in your browser, with rainbow-coloured analysis results. Drag any body to rotate it. They are illustrative physics-based models, not results from my papers.</p>
+        <p><button class="chip-btn" id="sim-play" type="button" aria-pressed="false">Pause</button></p>
+      </div>
+      <div class="sims">
+        <figure class="sim reveal">
+          <canvas id="sim-ring" role="img" aria-label="3D thick-walled cylinder vibrating in a shell mode"></canvas>
+          <figcaption>
+            <h3>Cylinder mode shapes</h3>
+            <p>A thick-walled cylinder vibrating in a shell mode, the basic pattern behind the vibration of a motor frame. Colour shows the normalised displacement of the mode shape.</p>
+            <div class="cbar"><b>Displacement</b><span>0</span><i></i><span>max</span></div>
+            <div class="ctl" role="group" aria-label="Mode number">
+              <button type="button" data-ring="2" aria-pressed="true">n = 2</button><button type="button" data-ring="3" aria-pressed="false">n = 3</button><button type="button" data-ring="4" aria-pressed="false">n = 4</button><button type="button" data-ring="5" aria-pressed="false">n = 5</button>
+            </div>
+            <label class="rng">Amplitude <input id="ring-amp" type="range" min="0.1" max="1" step="0.05" value="0.6"></label>
+            <p class="readout" id="ring-info"></p>
+          </figcaption>
+        </figure>
+        <figure class="sim reveal">
+          <canvas id="sim-gyro" role="img" aria-label="3D gyroid lattice cut by a moving plane"></canvas>
+          <figcaption>
+            <h3>Gyroid lattice</h3>
+            <p>A closed (watertight) sheet-based gyroid block. Heat conducts up through the lattice from a hot base and is lost from every surface; colour shows the temperature. The sheets stay connected in every direction, which is why it prints without supports.</p>
+            <div class="cbar"><b>Temperature</b><span>cold</span><i></i><span>hot</span></div>
+            <label class="rng">Wall thickness <input id="gyro-thick" type="range" min="0.15" max="1.2" step="0.05" value="0.6"></label>
+            <p class="readout" id="gyro-info"></p>
+          </figcaption>
+        </figure>
+        <figure class="sim reveal">
+          <canvas id="sim-heat" role="img" aria-label="3D motor housing with animated temperature"></canvas>
+          <figcaption>
+            <h3>Heat flow in a housing</h3>
+            <p>Temperature in a housing around a hot motor, shown on a cross-section extruded along the axis. More surface area, from fins or a lattice, rejects more heat.</p>
+            <div class="cbar"><b>Temperature</b><span>ambient</span><i></i><span>hot</span></div>
+            <div class="ctl" role="group" aria-label="Housing type">
+              <button type="button" data-heat="plain" aria-pressed="true">Plain</button><button type="button" data-heat="finned" aria-pressed="false">Finned</button><button type="button" data-heat="lattice" aria-pressed="false">Lattice</button>
+            </div>
+            <p class="readout" id="heat-info"></p>
+          </figcaption>
+        </figure>
+        <figure class="sim reveal">
+          <canvas id="sim-srm" role="img" aria-label="3D 12/8 switched reluctance motor"></canvas>
+          <figcaption>
+            <h3>Switched reluctance motor</h3>
+            <p>A 12/8 machine with stator, rotor and coils. Each phase is energised just before a rotor pole reaches alignment. Colour shows the flux density from a simple permeance model.</p>
+            <div class="cbar"><b>Flux density</b><span>low</span><i></i><span>high</span></div>
+            <label class="rng">Speed <input id="srm-speed" type="range" min="0.05" max="1" step="0.05" value="0.3"></label>
+            <p class="readout" id="srm-info"></p>
+          </figcaption>
+        </figure>
       </div>
     </div>
   </section>
@@ -290,5 +348,6 @@
   </div>
 </footer>
 <script src="assets/script.js"></script>
+<script src="assets/sims.js"></script>
 </body>
 </html>
