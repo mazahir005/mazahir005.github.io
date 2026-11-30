@@ -339,20 +339,47 @@ function init(THREE) {
       }
       return pts;
     }
-    function coloured(geo) {
-      const p = geo.attributes.position, n = p.count, ang = new Float32Array(n);
-      for (let i = 0; i < n; i++) ang[i] = Math.atan2(p.getY(i), p.getX(i));
-      geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-      return { geo: geo, ang: ang };
+    // Flux density is evaluated per pixel in a shader, so it stays smooth on the large flat faces.
+    const uFlux = { value: new THREE.Vector3() };
+    const FLUX_FUNCS = `
+      varying vec2 vLocalXY; uniform vec3 uFlux; uniform float uRot;
+      vec3 rainbow(float v) {
+        v = clamp(v, 0.0, 1.0);
+        float h = v < 0.25 ? mix(252.0, 180.0, v / 0.25) : v < 0.5 ? mix(180.0, 120.0, (v - 0.25) / 0.25) : v < 0.75 ? mix(120.0, 60.0, (v - 0.5) / 0.25) : mix(60.0, 0.0, (v - 0.75) / 0.25);
+        vec3 rgb = clamp(abs(mod(h / 60.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+        return pow(rgb, vec3(2.2));
+      }
+      float fluxAt(vec2 p, float rot) {
+        float r = length(p), th = atan(p.y, p.x) + rot, best = 0.0;
+        for (int k = 0; k < 3; k++) {
+          float ph = k == 0 ? uFlux.x : k == 1 ? uFlux.y : uFlux.z;
+          if (ph < 0.003) continue;
+          float d = mod(th - float(k) * 0.5235988 + 0.7853982, 1.5707963) - 0.7853982;     // angle from the nearest pole of this phase
+          float g = exp(-(d * d) / 0.0484);                                                   // flux concentrated in the pole
+          float s = abs(sin(2.0 * d));                                                        // flux circulating between neighbouring poles
+          float hub = 0.8 * s, pole = g, yoke = 0.6 * s + 0.45 * g;
+          float b = mix(hub, pole, smoothstep(0.20, 0.27, r));
+          b = mix(b, yoke, smoothstep(0.74, 0.82, r));
+          best = max(best, ph * b);
+        }
+        return best;
+      }`;
+    function fluxMaterial(rot) {
+      const m = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.05 });
+      m.onBeforeCompile = function (sh) {
+        sh.uniforms.uFlux = uFlux; sh.uniforms.uRot = rot;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLocalXY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocalXY = position.xy;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FLUX_FUNCS).replace('#include <color_fragment>', 'diffuseColor.rgb = rainbow(fluxAt(vLocalXY, uRot));');
+      };
+      return m;
     }
+    const rotorRot = { value: 0 };
     const stSh = new THREE.Shape(); stSh.absarc(0, 0, 1.0, 0, 2 * Math.PI, false);
     stSh.holes.push(new THREE.Path(contour(12, rs, rp, hw, hw)));
     const stG = new THREE.ExtrudeGeometry(stSh, { depth: DEP, bevelEnabled: false, curveSegments: 64 }); stG.translate(0, 0, -DEP / 2);
     const roG = new THREE.ExtrudeGeometry(new THREE.Shape(contour(8, rh, rr, hw, hw)), { depth: DEP, bevelEnabled: false }); roG.translate(0, 0, -DEP / 2);
-    const stator = coloured(stG), rotor = coloured(roG);
-    const fluxMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.05 });
-    srV.pivot.add(new THREE.Mesh(stG, fluxMat));
-    rotorGroup = new THREE.Group(); rotorGroup.add(new THREE.Mesh(roG, fluxMat));
+    srV.pivot.add(new THREE.Mesh(stG, fluxMaterial({ value: 0 })));
+    rotorGroup = new THREE.Group(); rotorGroup.add(new THREE.Mesh(roG, fluxMaterial(rotorRot)));
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, DEP * 2.2, 24), steel); shaft.rotation.x = Math.PI / 2; rotorGroup.add(shaft);
     srV.pivot.add(rotorGroup);
     for (let p = 0; p < 3; p++) phMat.push(new THREE.MeshStandardMaterial({ color: PH[p], emissive: PH[p], emissiveIntensity: 0, roughness: 0.5 }));
@@ -364,21 +391,6 @@ function init(THREE) {
     // Smooth excitation of each phase versus rotor angle, so the colours fade in and out instead of switching.
     const ss = function (x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
     const DEG = Math.PI / 180, ALIGN = [0, 30, 15].map(function (d) { return d * DEG; });   // rotor angle at which phase A, B, C aligns
-    const centersOf = [0, 1, 2].map(function (p) { const c = []; for (let i = p; i < 12; i += 3) c.push(i * Math.PI / 6); return c; });
-    function paintFlux(obj, offset, flux) {
-      const col = obj.geo.attributes.color.array, ang = obj.ang;
-      for (let v = 0; v < ang.length; v++) {
-        const a = ang[v] + offset; let best = 0;
-        for (let p = 0; p < 3; p++) {
-          if (flux[p] < 0.003) continue;
-          let sum = 0; const ce = centersOf[p];
-          for (let c = 0; c < ce.length; c++) { const d = wrap(a - ce[c]) / 0.22; sum += Math.exp(-d * d); }
-          best = Math.max(best, flux[p] * Math.min(1, sum));
-        }
-        const li = lutIdx(best); col[3 * v] = LUT[li]; col[3 * v + 1] = LUT[li + 1]; col[3 * v + 2] = LUT[li + 2];
-      }
-      obj.geo.attributes.color.needsUpdate = true;
-    }
     srV.update = function (t, dt) {
       srAngle += srSpeed * dt * 2 * Math.PI; rotorGroup.rotation.z = srAngle;
       const cur = [], flux = []; let top = 0;
@@ -388,7 +400,7 @@ function init(THREE) {
         cur.push(i); flux.push(i * (0.4 + 0.6 * ss((d + 15) / 15)));                        // permeance grows towards alignment
         if (i > cur[top]) top = p;
       }
-      paintFlux(stator, 0, flux); paintFlux(rotor, srAngle, flux);
+      uFlux.value.set(flux[0], flux[1], flux[2]); rotorRot.value = srAngle;
       phMat.forEach(function (m, p) { m.emissiveIntensity = 0.9 * cur[p]; m.color.setHex(PH[p]).multiplyScalar(0.4 + 0.6 * cur[p]); });
       el('srm-info').innerHTML = 'Strongest excitation: <b style="color:#' + PH[top].toString(16) + '">phase ' + NAMES[top] + '</b>. Colours fade smoothly as the phases hand over.';
     };
