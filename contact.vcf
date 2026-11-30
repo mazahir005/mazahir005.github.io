@@ -1,6 +1,6 @@
 BEGIN:VCARD
 VERSION:3.0
-PRODID:-//Mazahir Hussain Shah//Mechatronika 2026//EN
+PRODID:-//Mazahir Hussain Shah//Contact card//EN
 N:Shah;Mazahir Hussain;;;
 FN:Mazahir Hussain Shah
 ORG:Institute of Thermomechanics, Czech Academy of Sciences
@@ -10,6 +10,6 @@ URL:https://scholar.google.com/citations?user=2W2XKdAAAAAJ&hl=en
 URL:https://www.researchgate.net/profile/Mazahir-Shah
 URL:https://www.linkedin.com/in/mazahir-shah-42421759/
 X-SOCIALPROFILE;type=linkedin:https://www.linkedin.com/in/mazahir-shah-42421759/
-NOTE:Electrical machines, vibration mitigation of machine frames and housings, machine control. Mechatronika 2026 poster.
-REV:2026-11-30T14:00:00Z
+NOTE:Electrical machines, vibration mitigation of machine frames and housings, machine control.
+REV:2026-11-30T15:00:00Z
 END:VCARD
