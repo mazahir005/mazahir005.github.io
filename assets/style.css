@@ -108,9 +108,17 @@ h2 { font-family: var(--serif); font-size: clamp(1.8rem, 4vw, 2.4rem); margin: 0
 .chip-btn { font: inherit; font-size: .92rem; font-weight: 600; padding: 6px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; margin-top: 8px; }
 .chip-btn:hover { border-color: var(--accent); }
 .sims { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; }
-@media (max-width: 720px) { .sims { grid-template-columns: 1fr; } }
+#simulations .wrap { max-width: 1240px; }
+@media (max-width: 720px) {
+  .sims { grid-template-columns: 1fr; gap: 16px; }
+  .sim canvas { aspect-ratio: 5 / 4; }
+  .sim figcaption { padding: 14px 16px 16px; }
+  .sim h3 { font-size: 1.05rem; }
+  .sim p { font-size: .92rem; margin-bottom: 10px; }
+  .readout { min-height: 0; }
+}
 .sim { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-.sim canvas { display: block; width: 100%; height: auto; aspect-ratio: 1 / 1; touch-action: pan-y; background: var(--card); border-bottom: 1px solid var(--line); }
+.sim canvas { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; touch-action: pan-y; background: var(--card); border-bottom: 1px solid var(--line); }
 .sim figcaption { padding: 18px 20px 20px; }
 .sim h3 { margin: 0 0 6px; font-size: 1.15rem; }
 .sim p { margin: 0 0 12px; color: var(--mute); font-size: .98rem; }

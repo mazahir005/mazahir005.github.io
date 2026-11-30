@@ -10,7 +10,7 @@ function fail(msg) {
 function loadThree(cb) {
   if (window.THREE) return cb(window.THREE);
   const s = document.createElement('script');
-  s.src = 'assets/vendor/three.min.js';
+  s.src = 'assets/vendor/three.min.js?v=160';
   s.onload = function () { cb(window.THREE); };
   s.onerror = function () { fail('Could not load the 3D library.'); };
   document.head.appendChild(s);
@@ -55,7 +55,7 @@ function init(THREE) {
     const pivot = new THREE.Group(); scene.add(pivot);
     const v = { cv: cv, renderer: renderer, scene: scene, camera: camera, pivot: pivot, yaw: 0.6, pitch: 0.45, drag: false, visible: false, update: null };
     v.render = function () { pivot.rotation.set(v.pitch, v.yaw, 0, 'YXZ'); renderer.render(scene, camera); };
-    v.size = function () { const w = cv.clientWidth || 300; renderer.setSize(w, w, false); camera.aspect = 1; camera.updateProjectionMatrix(); };
+    v.size = function () { const w = cv.clientWidth || 300, h = cv.clientHeight || Math.round(w * 0.75); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
     let px = 0, py = 0;
     cv.addEventListener('pointerdown', function (e) { v.drag = true; px = e.clientX; py = e.clientY; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; });
     cv.addEventListener('pointermove', function (e) {
