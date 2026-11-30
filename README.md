@@ -1,8 +1,8 @@
-# mazahir.github.io
+# mazahir005.github.io
 
 Personal profile and contact page of Mazahir Hussain Shah (Institute of Thermomechanics, Czech Academy of Sciences). Research: electrical machines, vibration mitigation of machines and of their frames and housings, electrical machine control.
 
-Live page: https://mazahir005.github.io/mazahir.github.io/
+Live page: https://mazahir005.github.io/
 
 ## Files
 
