@@ -1,9 +1,13 @@
 BEGIN:VCARD
 VERSION:3.0
+PRODID:-//Mazahir Hussain Shah//Mechatronika 2026//EN
 N:Shah;Mazahir Hussain;;;
 FN:Mazahir Hussain Shah
 ORG:Institute of Thermomechanics, Czech Academy of Sciences
 TEL;TYPE=WORK,VOICE:+420266053803
 URL:https://www.it.cas.cz/en/mazahir/
 URL:https://www.linkedin.com/in/mazahir-shah-42421759/
+X-SOCIALPROFILE;type=linkedin:https://www.linkedin.com/in/mazahir-shah-42421759/
+NOTE:Mechatronika 2026 poster
+REV:2026-11-30T12:00:00Z
 END:VCARD

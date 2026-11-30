@@ -2,42 +2,55 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mazahir Hussain Shah</title>
-<meta name="description" content="Mazahir Hussain Shah, Institute of Thermomechanics, Czech Academy of Sciences. Contact and profile links.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mazahir Hussain Shah | Institute of Thermomechanics</title>
+<meta name="description" content="Contact card and profile links of Mazahir Hussain Shah, Institute of Thermomechanics, Czech Academy of Sciences. Mechatronika 2026 poster.">
+<meta name="author" content="Mazahir Hussain Shah">
+<meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0065BD">
+<meta property="og:type" content="profile">
+<meta property="og:title" content="Mazahir Hussain Shah">
+<meta property="og:description" content="Institute of Thermomechanics, Czech Academy of Sciences. Save contact, LinkedIn and institute profile.">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230065BD'/%3E%3Ctext x='32' y='45' font-family='Arial,sans-serif' font-size='36' font-weight='700' text-anchor='middle' fill='white'%3EM%3C/text%3E%3C/svg%3E">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"Person","name":"Mazahir Hussain Shah",
+ "affiliation":{"@type":"Organization","name":"Institute of Thermomechanics, Czech Academy of Sciences"},
+ "sameAs":["https://www.linkedin.com/in/mazahir-shah-42421759/","https://www.it.cas.cz/en/mazahir/"]}
+</script>
 <style>
-  :root { --blue:#0065BD; --blue-d:#004B8D; --ink:#14212F; --mute:#51647A; --bg:#EDF2F8; --card:#fff; --line:#D2DDEA; }
+  :root { --blue:#0065BD; --blue-d:#004B8D; --ink:#14212F; --mute:#51647A; --bg:#EDF2F8; --card:#fff; --line:#D2DDEA; --btn-ink:#0065BD; --btn-line:#0065BD; }
   @media (prefers-color-scheme: dark) {
-    :root { --ink:#E8EEF6; --mute:#9FB1C6; --bg:#0E1722; --card:#16222F; --line:#263647; }
+    :root { --ink:#E8EEF6; --mute:#9FB1C6; --bg:#0E1722; --card:#16222F; --line:#263647; --btn-ink:#8CC4F5; --btn-line:#3A78B0; }
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; }
   body {
     font-family: "Source Sans Pro", "Source Sans 3", -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-    background: var(--bg); color: var(--ink); line-height: 1.4;
-    min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px;
+    background: var(--bg); color: var(--ink); line-height: 1.4; -webkit-text-size-adjust: 100%;
+    min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+    padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
-  main {
-    width: 100%; max-width: 440px; background: var(--card); border: 1px solid var(--line);
-    border-radius: 14px; overflow: hidden;
-  }
+  main { width: 100%; max-width: 440px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
   header { background: linear-gradient(135deg, var(--blue), var(--blue-d)); color: #fff; padding: 26px 24px 22px; }
   h1 { margin: 0 0 4px; font-size: 1.7rem; line-height: 1.15; }
-  header p { margin: 0; font-size: 1rem; opacity: .92; }
+  header p { margin: 0; font-size: 1rem; opacity: .95; }
   .body { padding: 20px 24px 24px; }
   .paper { margin: 0 0 18px; color: var(--mute); font-size: .95rem; }
   .paper strong { color: var(--ink); }
   .btn {
-    display: block; width: 100%; padding: 15px 16px; margin: 0 0 12px; text-align: center; text-decoration: none;
-    font-size: 1.1rem; font-weight: 700; border-radius: 10px; border: 2px solid var(--blue); color: var(--blue);
+    display: block; width: 100%; min-height: 52px; padding: 14px 16px; margin: 0 0 12px; text-align: center; text-decoration: none;
+    font-size: 1.1rem; font-weight: 700; border-radius: 10px; border: 2px solid var(--btn-line); color: var(--btn-ink);
+    -webkit-tap-highlight-color: transparent;
   }
-  .btn.primary { background: var(--blue); color: #fff; }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
   .btn:active { transform: translateY(1px); }
-  .btn small { display: block; font-weight: 400; font-size: .85rem; opacity: .85; margin-top: 2px; }
+  .btn:focus-visible, .tel a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .btn small { display: block; font-weight: 400; font-size: .85rem; margin-top: 2px; }
   .tel { margin: 16px 0 0; text-align: center; color: var(--mute); font-size: .95rem; }
-  .tel a { color: var(--ink); font-weight: 700; text-decoration: none; }
-  @media (prefers-color-scheme: dark) { .btn { color: #8CC4F5; border-color: #3A78B0; } .btn.primary { background: var(--blue); color: #fff; border-color: var(--blue); } }
+  .tel a { color: var(--ink); font-weight: 700; text-decoration: none; padding: 6px 4px; }
+  .tel a:hover, .btn:hover { text-decoration: underline; }
+  @media (prefers-reduced-motion: reduce) { .btn:active { transform: none; } }
 </style>
 </head>
 <body>
@@ -49,9 +62,9 @@
   <div class="body">
     <p class="paper"><strong>Mechatronika 2026 poster:</strong> Optimization of Homogenized Gyroid TPMS Structures for Vibration Mitigation in an Additively Manufactured Electrical Machine Frame</p>
     <a class="btn primary" href="contact.vcf" download="Mazahir-Hussain-Shah.vcf">Save contact<small>Name, phone and links as a contact card</small></a>
-    <a class="btn" href="https://www.linkedin.com/in/mazahir-shah-42421759/" rel="noopener">LinkedIn</a>
-    <a class="btn" href="https://www.it.cas.cz/en/mazahir/" rel="noopener">Institute profile</a>
-    <p class="tel">Phone <a href="tel:+420266053803">+420 266 053 803</a></p>
+    <a class="btn" href="https://www.linkedin.com/in/mazahir-shah-42421759/" rel="noopener noreferrer">LinkedIn</a>
+    <a class="btn" href="https://www.it.cas.cz/en/mazahir/" rel="noopener noreferrer">Institute profile</a>
+    <p class="tel">Phone <a href="tel:+420266053803" aria-label="Call +420 266 053 803">+420 266 053 803</a></p>
   </div>
 </main>
 </body>
