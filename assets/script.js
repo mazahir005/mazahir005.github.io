@@ -54,15 +54,40 @@
     });
   });
 
-  // Contact form: opens the visitor's own email app. The address is put together here, not written out in the page.
+  // Contact form: sends the message from this page through the FormSubmit service to the owner's inbox.
+  // The address is put together here, not written out in the page. If it is not set, the form stays hidden.
   var form = document.getElementById('contact-form');
   if (form && form.getAttribute('data-u') && form.getAttribute('data-d')) {
-    var addr = form.getAttribute('data-u') + '@' + form.getAttribute('data-d');
+    var endpoint = 'https://formsubmit.co/ajax/' + form.getAttribute('data-u') + '@' + form.getAttribute('data-d');
+    var topic = document.getElementById('topic'), otherWrap = document.getElementById('topic-other-wrap'), other = document.getElementById('topic-other');
+    var status = document.getElementById('form-status'), btn = document.getElementById('send-btn'), shownAt = Date.now();
     form.hidden = false;
+    topic.addEventListener('change', function () {
+      var on = topic.value === '__other';
+      otherWrap.hidden = !on; other.required = on;
+      if (on) other.focus();
+    });
+    function say(text, ok) { status.textContent = text; status.className = 'form-status ' + (ok ? 'ok' : 'err'); }
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      var f = form.elements, body = f.message.value + '\n\n' + f.name.value + ' <' + f.from.value + '>';
-      window.location.href = 'mailto:' + addr + '?subject=' + encodeURIComponent(f.subject.value) + '&body=' + encodeURIComponent(body);
+      var f = form.elements, subject = topic.value === '__other' ? other.value.trim() : topic.value;
+      if (!f.name.value.trim() || !f.email.value.trim() || !f.message.value.trim() || !subject) { say('Please fill in your name, email, subject and message.', false); return; }
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.value.trim())) { say('Please enter a valid email address so I can reply.', false); return; }
+      if (f._honey.value || Date.now() - shownAt < 3000) { say('Thank you, your message has been sent.', true); form.reset(); return; }   // looks like a bot
+      btn.disabled = true; say('Sending...', true);
+      fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({
+          _subject: 'Website: ' + subject, _template: 'table', _captcha: 'false',
+          name: f.name.value.trim(), email: f.email.value.trim(), subject: subject, message: f.message.value.trim(), page: location.href
+        })
+      }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); }).then(function (res) {
+        if (res.ok && String(res.d.success) !== 'false') { say('Thank you, your message has been sent. I will reply to ' + f.email.value.trim() + '.', true); form.reset(); otherWrap.hidden = true; other.required = false; }
+        else throw new Error('rejected');
+      }).catch(function () {
+        say('Sorry, the message could not be sent. Please try again later or use one of the profile links below.', false);
+      }).then(function () { btn.disabled = false; shownAt = Date.now(); });
     });
   }
 
