@@ -64,12 +64,6 @@
       var f = form.elements, body = f.message.value + '\n\n' + f.name.value + ' <' + f.from.value + '>';
       window.location.href = 'mailto:' + addr + '?subject=' + encodeURIComponent(f.subject.value) + '&body=' + encodeURIComponent(body);
     });
-    var cp = document.getElementById('copy-mail'), note = document.getElementById('form-note');
-    cp.addEventListener('click', function () {
-      function done(ok) { note.textContent = ok ? 'Address copied: ' + addr : 'Could not copy automatically. The address is ' + addr; }
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(addr).then(function () { done(true); }, function () { done(false); });
-      else done(false);
-    });
   }
 
   // Hero: standing-wave field, a nod to vibration research
