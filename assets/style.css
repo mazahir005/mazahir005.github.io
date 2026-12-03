@@ -190,6 +190,15 @@ h2 { font-family: var(--serif); font-size: clamp(1.8rem, 4vw, 2.4rem); margin: 0
 .pub .ve { margin: 2px 0 8px; font-style: italic; font-size: .98rem; }
 .pub .badge { display: inline-block; font-size: .76rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; background: var(--chip); border-radius: 6px; padding: 2px 8px; margin-right: 8px; font-style: normal; }
 .pub a.doi { font-size: .92rem; font-weight: 600; }
+.cite-box { margin: 10px 0 0; }
+.cite-box summary { display: inline-block; cursor: pointer; font-size: .88rem; font-weight: 700; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); list-style: none; }
+.cite-box summary::-webkit-details-marker { display: none; }
+.cite-box summary:hover { border-color: var(--accent); }
+.cite-box[open] summary { border-color: var(--accent); color: var(--accent); }
+.cite-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 4px; font-size: .82rem; color: var(--mute); text-transform: uppercase; letter-spacing: .06em; }
+.copy-cite { font: inherit; font-size: .82rem; font-weight: 700; text-transform: none; letter-spacing: 0; padding: 4px 12px; min-height: 32px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); cursor: pointer; }
+.copy-cite:hover { border-color: var(--accent); }
+.cite-text { margin: 0; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font: .84rem/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; word-break: break-word; user-select: all; }
 .pub[hidden] { display: none; }
 .note { color: var(--mute); font-size: .95rem; margin-top: 18px; }
 

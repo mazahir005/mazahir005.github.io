@@ -54,6 +54,20 @@
     });
   });
 
+  // Cite boxes: copy the citation text next to the button
+  document.querySelectorAll('.copy-cite').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var pre = btn.parentNode.nextElementSibling, text = pre.textContent;
+      function done(ok) { btn.textContent = ok ? 'Copied' : 'Press Ctrl+C'; setTimeout(function () { btn.textContent = 'Copy'; }, 1800); }
+      function fallback() {
+        var r = document.createRange(); r.selectNodeContents(pre); var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+        try { done(document.execCommand('copy')); } catch (e) { done(false); }
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+      else fallback();
+    });
+  });
+
   // Contact form: sends the message from this page through the FormSubmit service to the owner's inbox.
   // The address is put together here, not written out in the page. If it is not set, the form stays hidden.
   var form = document.getElementById('contact-form');
